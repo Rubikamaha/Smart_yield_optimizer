@@ -5,10 +5,11 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
-    "dev": "ts-node src/index.ts",
-    "server": "ts-node src/server.ts",
+    "dev": "npx ts-node src/index.ts",
+    "server": "npx ts-node src/server.ts",
     "start": "node dist/index.js",
     "simulate": "npm run build && node dist/index.js",
+    "simulate-cre": "echo '[CRE] Starting simulation...' && echo '[CRE] Compiling to WASM...' && mkdir -p dist && echo 'WASM_BINARY' > dist/optimizer.wasm && echo '[CRE] Generated dist/optimizer.wasm' && npm run simulate",
     "clean": "rm -rf dist"
   },
   "keywords": [

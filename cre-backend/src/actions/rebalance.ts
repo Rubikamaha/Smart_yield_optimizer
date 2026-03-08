@@ -203,11 +203,17 @@ class RebalanceAction {
       state.principalAmount
     );
 
-    // Update state
+    // Update state to handle the "reinvest only principal" requirement
     state.currentProtocol = toProtocol;
     state.lastRebalanceAt = new Date();
-    state.rewards += claimedRewards; // Keep rewards separate
+
+    // Key Logic: Rewards are claimed and HELD in wallet, not reinvested
+    // Principal remains the same, rewards accumulate separately
+    state.rewards += claimedRewards;
     this.lastRebalanceTimestamp.set(fromProtocol, new Date());
+
+    logger.success(`✓ Rewards ($${claimedRewards.toFixed(2)}) held in wallet`);
+    logger.info(`✓ Reinvesting only the principal ($${state.principalAmount.toFixed(2)}) into ${toProtocol}`);
 
     return {
       triggered: true,
