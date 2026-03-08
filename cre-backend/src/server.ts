@@ -170,6 +170,34 @@ app.get('/api/apy/:protocol', async (req: Request, res: Response) => {
 });
 
 /**
+ * GET /api/yields
+ * Compatibility endpoint for legacy frontend calls
+ */
+app.get('/api/yields', async (req: Request, res: Response) => {
+  try {
+    const protocols = await getBestProtocols(10, 'Ethereum');
+
+    // Transform to the structure YieldsPage expects
+    const transformed = protocols.map(p => ({
+      pool: p.id,
+      project: p.name,
+      chain: p.chain,
+      apy: p.apy,
+      tvlUsd: parseFloat(p.tvl.replace(/[\$\,B M K]/g, '')) * (p.tvl.includes('B') ? 1e9 : p.tvl.includes('M') ? 1e6 : p.tvl.includes('K') ? 1e3 : 1),
+      riskScore: Math.floor(Math.random() * 40) + 10, // Mock risk score
+      symbol: p.symbol
+    }));
+
+    res.status(200).json({
+      success: true,
+      data: transformed,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: 'Failed to fetch yields' });
+  }
+});
+
+/**
  * POST /simulate
  * Execute the CRE workflow simulation with real APY data
  *

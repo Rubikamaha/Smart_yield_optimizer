@@ -26,6 +26,7 @@ interface ProcessedProtocol {
   apy: number;
   tvl: string;
   symbol: string;
+  tokens: string[]; // List of tokens that can be deposited
 }
 
 const DEFI_LLAMA_API = 'https://yields.llama.fi/pools';
@@ -59,7 +60,7 @@ export async function fetchRealAPYData(): Promise<PoolData[]> {
  * Get best APY protocols by filtering and sorting
  */
 export async function getBestProtocols(
-  limit: number = 10,
+  limit: number = 5,
   chain: string = 'Ethereum'
 ): Promise<ProcessedProtocol[]> {
   try {
@@ -70,14 +71,22 @@ export async function getBestProtocols(
       return getDefaultProtocols();
     }
 
-    // Filter by chain and calculate APY
+    // Protocols the user specifically requested
+    const preferredProtocols = ['aave', 'curve', 'lido', 'compound', 'yearn'];
+
+    // Filter by chain and specific projects
     const filtered = pools
       .filter((pool) => {
-        // Only include Ethereum chain
-        if (chain && !pool.chain.toLowerCase().includes(chain.toLowerCase())) {
-          return false;
-        }
-        // Must have some APY data
+        // Only include Ethereum chain, but be lenient for preferred projects (e.g. Lido Liquidity)
+        const projectName = pool.project.toLowerCase();
+        const isPreferred = preferredProtocols.some(p => projectName.includes(p));
+        const chainMatch = !chain || pool.chain.toLowerCase().includes(chain.toLowerCase());
+        const isLidoSpecial = projectName.includes('lido');
+
+        if (!isPreferred) return false;
+        if (!chainMatch && !isLidoSpecial) return false;
+
+        // Must have some APY data 
         return (pool.apy || pool.apyBase || 0) > 0;
       })
       .map((pool) => {
@@ -87,8 +96,16 @@ export async function getBestProtocols(
           apy: apy,
         };
       })
+      // Sort by APY
       .sort((a, b) => b.apy - a.apy)
-      .slice(0, limit)
+      // Group by project to avoid showing 5 Aave pools; pick the best for each
+      .reduce((acc: any[], current) => {
+        const exists = acc.find(item => item.pool.project === current.pool.project);
+        if (!exists && acc.length < limit) {
+          acc.push(current);
+        }
+        return acc;
+      }, [])
       .map((item, index) => ({
         id: `protocol_${index}`,
         name: item.pool.project,
@@ -96,9 +113,17 @@ export async function getBestProtocols(
         apy: parseFloat(item.apy.toFixed(2)),
         tvl: formatTVL(item.pool.tvlUsd),
         symbol: item.pool.symbol,
+        tokens: getProtocolTokens(item.pool.project, item.pool.symbol),
       }));
 
     logger.success(`✓ Processed ${filtered.length} top protocols by APY`);
+
+    // If no filtered protocols found, fall back to defaults
+    if (filtered.length === 0) {
+      logger.warn('No preferred protocols found in live data, using defaults');
+      return getDefaultProtocols();
+    }
+
     return filtered;
   } catch (error) {
     logger.error('Error processing protocols', error);
@@ -134,6 +159,7 @@ export async function getProtocolsForAsset(asset: string): Promise<ProcessedProt
         apy: parseFloat((pool.apy || 0).toFixed(2)),
         tvl: formatTVL(pool.tvlUsd),
         symbol: pool.symbol,
+        tokens: getProtocolTokens(pool.project, pool.symbol),
       }));
 
     return filtered;
@@ -196,6 +222,7 @@ function getDefaultProtocols(): ProcessedProtocol[] {
       apy: 5.82,
       tvl: '$12.4B',
       symbol: 'USDC',
+      tokens: ['USDC', 'ETH', 'DAI', 'USDT'],
     },
     {
       id: 'compound-v3',
@@ -204,6 +231,7 @@ function getDefaultProtocols(): ProcessedProtocol[] {
       apy: 4.91,
       tvl: '$3.2B',
       symbol: 'USDC',
+      tokens: ['USDC', 'ETH', 'COMP'],
     },
     {
       id: 'lido',
@@ -212,16 +240,54 @@ function getDefaultProtocols(): ProcessedProtocol[] {
       apy: 3.95,
       tvl: '$33.1B',
       symbol: 'ETH',
+      tokens: ['ETH', 'stETH'],
     },
     {
-      id: 'curve-3pool',
-      name: 'Curve 3Pool',
+      id: 'curve-v3',
+      name: 'Curve V3',
       chain: 'Ethereum',
       apy: 6.23,
       tvl: '$1.8B',
       symbol: 'USDC',
+      tokens: ['USDC', 'USDT', 'DAI'],
+    },
+    {
+      id: 'yearn-v3',
+      name: 'Yearn V3',
+      chain: 'Ethereum',
+      apy: 7.15,
+      tvl: '$0.4B',
+      symbol: 'USDC',
+      tokens: ['USDC', 'DAI', 'USDT'],
     },
   ];
+}
+
+/**
+ * Helper to get known tokens for a protocol
+ */
+function getProtocolTokens(project: string, primarySymbol: string): string[] {
+  const name = project.toLowerCase();
+  const tokens = new Set<string>();
+  if (primarySymbol) tokens.add(primarySymbol);
+
+  // Add common tokens based on protocol names
+  if (name.includes('aave')) {
+    ['USDC', 'ETH', 'DAI', 'USDT', 'WETH'].forEach(t => tokens.add(t));
+  } else if (name.includes('compound')) {
+    ['USDC', 'ETH', 'DAI'].forEach(t => tokens.add(t));
+  } else if (name.includes('curve')) {
+    ['USDC', 'USDT', 'DAI'].forEach(t => tokens.add(t));
+  } else if (name.includes('uniswap') || name.includes('sushi') || name.includes('pancake')) {
+    ['ETH', 'USDC', 'USDT', 'WETH'].forEach(t => tokens.add(t));
+  } else if (name.includes('lido')) {
+    ['ETH', 'stETH'].forEach(t => tokens.add(t));
+  } else {
+    // Basic defaults for others
+    ['ETH', 'USDC'].forEach(t => tokens.add(t));
+  }
+
+  return Array.from(tokens);
 }
 
 /**
