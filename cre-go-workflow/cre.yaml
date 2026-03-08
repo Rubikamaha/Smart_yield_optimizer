@@ -1,0 +1,17 @@
+# cre.yaml
+# Chainlink Runtime Environment (CRE) Workflow Configuration
+
+name: defillama-yield-workflow
+version: "1.0.0"
+runtime: go
+entrypoint: ./main.go
+
+description: "Fetches live APY and TVL data from DeFiLlama API and outputs the top protocols"
+
+permissions:
+  http:
+    - url: "https://api.llama.fi/protocols"
+      methods: ["GET"]
+
+env:
+  - CONFIG_PATH=./config.json
